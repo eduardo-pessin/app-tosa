@@ -1,7 +1,8 @@
-from rest_framework import generics, permissions
-from .models import Pet
-from .serializers import PetSerializer, AtendimentoSerializer, RegistroSerializer
 from django.views.generic import TemplateView
+from rest_framework import generics, permissions
+from .models import Pet, Atendimento
+from .serializers import PetSerializer, AtendimentoSerializer, RegistroSerializer
+
 
 class RegistroView(generics.CreateAPIView):
     serializer_class = RegistroSerializer
@@ -19,9 +20,27 @@ class PetListView(generics.ListCreateAPIView):
         serializer.save(usuario=self.request.user)
 
 
+class PetDetailView(generics.RetrieveUpdateDestroyAPIView):
+    serializer_class = PetSerializer
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get_queryset(self):
+        return Pet.objects.filter(usuario=self.request.user)
+
+
 class AtendimentoCreateView(generics.CreateAPIView):
     serializer_class = AtendimentoSerializer
     permission_classes = [permissions.IsAuthenticated]
+
+
+class AtendimentoDetailView(generics.RetrieveUpdateDestroyAPIView):
+    serializer_class = AtendimentoSerializer
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get_queryset(self):
+        # Só os atendimentos dos pets de quem está logado
+        return Atendimento.objects.filter(pet__usuario=self.request.user)
+
 
 class IndexView(TemplateView):
     template_name = "tosa/index.html"

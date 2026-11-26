@@ -29,6 +29,11 @@
     .detalhe { margin: 0 0 8px 16px; font-size: 14px; color: #3d4d49; line-height: 1.5; }
     .raca { color: #6b7a76; font-size: 14px; margin: 0 0 4px; }
 
+    /* Botões de editar e excluir */
+    .acoes { display: flex; gap: 8px; margin: 6px 0 10px 16px; }
+    .acoes button { padding: 6px 12px; border-radius: 6px; border: 1px solid #2f7d6d; background: #fff; color: #2f7d6d; font-size: 14px; }
+    .acoes button.perigo { border-color: #b3261e; color: #b3261e; }
+
     /* Abas */
     #abas { display: flex; gap: 6px; margin-bottom: 12px; }
     #abas button { flex: 1; padding: 10px 4px; border: 1px solid #2f7d6d; background: #fff; color: #2f7d6d; border-radius: 8px; font-size: 14px; }
@@ -75,10 +80,10 @@
         <button type="button" data-aba="calendario">Calendário</button>
       </nav>
 
-      <!-- Aba: nova tosa ou banho -->
+      <!-- Aba: nova tosa ou banho (também serve para editar) -->
       <div id="aba-novo">
         <div class="cartao">
-          <h2>Nova tosa ou banho</h2>
+          <h2 id="titulo-form">Nova tosa ou banho</h2>
           <form id="form-atendimento">
             <label for="at-pet">Pet</label>
             <select id="at-pet"></select>
@@ -117,7 +122,8 @@
             <label for="at-obs">Observações</label>
             <textarea id="at-obs" placeholder="O que foi feito na tosa..."></textarea>
 
-            <button class="principal" type="submit">Salvar</button>
+            <button id="btn-salvar" class="principal" type="submit">Salvar</button>
+            <button id="btn-cancelar" class="link" type="button" hidden>Cancelar edição</button>
           </form>
           <p id="erro-at" class="erro"></p>
           <p id="ok-at" class="ok"></p>
@@ -158,6 +164,10 @@
     let token = localStorage.getItem("token");
     let modoRegistro = false;
     let petsCache = [];
+    let editandoId = null;
+    let abaAtual = "novo";
+    let abaOrigem = "pets";
+    const abertos = new Set();
 
     const $ = (id) => document.getElementById(id);
 
@@ -181,6 +191,7 @@
     }
 
     function mostrarAba(nome) {
+      abaAtual = nome;
       for (const aba of ["novo", "pets", "calendario"]) {
         $("aba-" + aba).hidden = aba !== nome;
       }
@@ -251,6 +262,13 @@
       return e;
     }
 
+    function botao(texto, classe, aoClicar) {
+      const b = el("button", texto, classe);
+      b.type = "button";
+      b.addEventListener("click", aoClicar);
+      return b;
+    }
+
     // As linhas que descrevem o que foi feito num atendimento
     function linhasDe(at) {
       const linhas = [ROTULOS[at.cobranca] + " · " + ROTULOS[at.servico]];
@@ -259,6 +277,31 @@
       if (at.lamina) linhas.push("Lâmina: " + at.lamina);
       if (at.observacoes) linhas.push("Obs.: " + at.observacoes);
       return linhas;
+    }
+
+    // Recarrega tudo a partir do servidor
+    async function recarregar() {
+      petsCache = await chamar("/pets/");
+      desenharLista(petsCache);
+      preencherSelect();
+      desenharCalendario();
+    }
+
+    // Guarda quais itens estão abertos, para a árvore não fechar sozinha
+    function lembrarAberto(detalhe, chave) {
+      detalhe.open = abertos.has(chave);
+      detalhe.addEventListener("toggle", () => {
+        if (detalhe.open) abertos.add(chave);
+        else abertos.delete(chave);
+      });
+    }
+
+    // Botões de editar e excluir de um atendimento
+    function acoesAtendimento(at, pet) {
+      const caixa = el("div", null, "acoes");
+      caixa.appendChild(botao("Editar", "", () => editarAtendimento(at)));
+      caixa.appendChild(botao("Excluir", "perigo", () => excluirAtendimento(at, pet)));
+      return caixa;
     }
 
     // Desenha a árvore: pet -> datas -> o que foi feito
@@ -271,17 +314,102 @@
       }
       for (const pet of pets) {
         const detPet = el("details");
+        lembrarAberto(detPet, "p" + pet.id);
         detPet.appendChild(el("summary", pet.nome + " (" + pet.total_atendimentos + ")"));
         if (pet.raca) detPet.appendChild(el("p", pet.raca, "raca"));
         for (const at of pet.atendimentos) {
           const detData = el("details");
+          lembrarAberto(detData, "a" + at.id);
           detData.appendChild(el("summary", dataBR(at.data)));
           const caixa = el("div", null, "detalhe");
           for (const linha of linhasDe(at)) caixa.appendChild(el("div", linha));
           detData.appendChild(caixa);
+          detData.appendChild(acoesAtendimento(at, pet));
           detPet.appendChild(detData);
         }
+        const acoesPet = el("div", null, "acoes");
+        acoesPet.appendChild(botao("Editar pet", "", () => editarPet(pet)));
+        acoesPet.appendChild(botao("Excluir pet", "perigo", () => excluirPet(pet)));
+        detPet.appendChild(acoesPet);
         lista.appendChild(detPet);
+      }
+    }
+
+    // ----- Editar e excluir -----
+    function editarAtendimento(at) {
+      editandoId = at.id;
+      abaOrigem = abaAtual;
+      $("titulo-form").textContent = "Editar tosa ou banho";
+      $("btn-salvar").textContent = "Salvar alterações";
+      $("btn-cancelar").hidden = false;
+      preencherSelect(at.pet);
+      $("at-data").value = at.data;
+      $("at-cobranca").value = at.cobranca;
+      $("at-servico").value = at.servico;
+      $("at-tipo").value = at.tipo_tosa;
+      $("at-adaptador").value = at.adaptador;
+      $("at-lamina").value = at.lamina;
+      $("at-obs").value = at.observacoes;
+      atualizarCamposTosa();
+      $("erro-at").textContent = "";
+      $("ok-at").textContent = "";
+      mostrarAba("novo");
+      window.scrollTo(0, 0);
+    }
+
+    // Deixa o formulário pronto para um lançamento novo
+    function limparEdicao(voltarAoPadrao) {
+      editandoId = null;
+      $("titulo-form").textContent = "Nova tosa ou banho";
+      $("btn-salvar").textContent = "Salvar";
+      $("btn-cancelar").hidden = true;
+      $("at-tipo").value = "";
+      $("at-adaptador").value = "";
+      $("at-lamina").value = "";
+      $("at-obs").value = "";
+      if (voltarAoPadrao) {
+        $("at-data").value = dataHoje();
+        $("at-cobranca").value = "avulso";
+        $("at-servico").value = "banho_e_tosa";
+        atualizarCamposTosa();
+      }
+    }
+
+    async function excluirAtendimento(at, pet) {
+      const texto = ROTULOS[at.servico] + " de " + pet.nome + " em " + dataBR(at.data);
+      if (!confirm("Excluir " + texto + "? Isso não pode ser desfeito.")) return;
+      try {
+        await chamar("/atendimentos/" + at.id + "/", "DELETE");
+        await recarregar();
+      } catch (e) {
+        alert(textoErro(e));
+      }
+    }
+
+    async function editarPet(pet) {
+      const nome = prompt("Nome do pet:", pet.nome);
+      if (nome === null) return;
+      const raca = prompt("Raça:", pet.raca);
+      if (raca === null) return;
+      try {
+        await chamar("/pets/" + pet.id + "/", "PATCH", { nome: nome.trim(), raca: raca.trim() });
+        await recarregar();
+      } catch (e) {
+        alert(textoErro(e));
+      }
+    }
+
+    async function excluirPet(pet) {
+      const n = pet.total_atendimentos;
+      const aviso = n > 0
+        ? "Excluir " + pet.nome + " e também os " + n + " atendimento(s) dele? Isso não pode ser desfeito."
+        : "Excluir " + pet.nome + "?";
+      if (!confirm(aviso)) return;
+      try {
+        await chamar("/pets/" + pet.id + "/", "DELETE");
+        await recarregar();
+      } catch (e) {
+        alert(textoErro(e));
       }
     }
 
@@ -350,6 +478,7 @@
         const c = el("div", null, "detalhe");
         for (const linha of linhasDe(item.at)) c.appendChild(el("div", linha));
         det.appendChild(c);
+        det.appendChild(acoesAtendimento(item.at, item.pet));
         caixa.appendChild(det);
       }
     }
@@ -392,10 +521,7 @@
 
     async function abrirLista() {
       try {
-        petsCache = await chamar("/pets/");
-        desenharLista(petsCache);
-        preencherSelect();
-        desenharCalendario();
+        await recarregar();
         mostrar("lista");
         mostrarAba("novo");
       } catch (e) {
@@ -431,7 +557,7 @@
       $("erro-login").textContent = "";
     });
 
-    // Nova tosa ou banho
+    // Salvar: lançamento novo ou alteração de um atendimento existente
     $("form-atendimento").addEventListener("submit", async (ev) => {
       ev.preventDefault();
       $("erro-at").textContent = "";
@@ -457,7 +583,7 @@
           $("novo-raca").value = "";
         }
 
-        await chamar("/atendimentos/", "POST", {
+        const corpo = {
           pet: Number(petId),
           data: $("at-data").value,
           cobranca: $("at-cobranca").value,
@@ -466,20 +592,33 @@
           adaptador: $("at-adaptador").value.trim(),
           lamina: $("at-lamina").value.trim(),
           observacoes: $("at-obs").value.trim(),
-        });
+        };
 
-        $("at-tipo").value = "";
-        $("at-adaptador").value = "";
-        $("at-lamina").value = "";
-        $("at-obs").value = "";
-        $("ok-at").textContent = "Salvo!";
-        petsCache = await chamar("/pets/");
-        desenharLista(petsCache);
+        const estavaEditando = editandoId !== null;
+        if (estavaEditando) {
+          await chamar("/atendimentos/" + editandoId + "/", "PATCH", corpo);
+        } else {
+          await chamar("/atendimentos/", "POST", corpo);
+        }
+
+        limparEdicao(estavaEditando);
+        await recarregar();
         preencherSelect(petId);
-        desenharCalendario();
+
+        if (estavaEditando) {
+          mostrarAba(abaOrigem);
+        } else {
+          $("ok-at").textContent = "Salvo!";
+        }
       } catch (e) {
         $("erro-at").textContent = textoErro(e);
       }
+    });
+
+    $("btn-cancelar").addEventListener("click", () => {
+      limparEdicao(true);
+      $("erro-at").textContent = "";
+      mostrarAba(abaOrigem);
     });
 
     for (const b of document.querySelectorAll("#abas button")) {
@@ -491,6 +630,7 @@
 
     // Do calendário para o formulário, já com a data do dia escolhido
     $("btn-add-dia").addEventListener("click", () => {
+      if (editandoId !== null) limparEdicao(true);
       $("at-data").value = diaSel;
       $("ok-at").textContent = "";
       $("erro-at").textContent = "";
