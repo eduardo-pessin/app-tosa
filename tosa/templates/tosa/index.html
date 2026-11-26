@@ -1,0 +1,521 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#2f7d6d">
+  <title>Tosa</title>
+  <link rel="manifest" href="/manifest.json">
+  <style>
+    * { box-sizing: border-box; }
+    body { font-family: sans-serif; margin: 0; background: #f4f7f6; color: #1d2b28; }
+    header { background: #2f7d6d; color: #fff; padding: 14px 16px; display: flex; justify-content: space-between; align-items: center; }
+    header h1 { margin: 0; font-size: 20px; }
+    header button { background: transparent; color: #fff; border: 1px solid #fff; border-radius: 6px; padding: 6px 10px; }
+    main { padding: 16px; max-width: 480px; margin: 0 auto; }
+    .cartao { background: #fff; border-radius: 10px; padding: 14px; margin-bottom: 12px; box-shadow: 0 1px 3px rgba(0,0,0,.1); }
+    h2 { margin: 0 0 8px; font-size: 18px; }
+    label { display: block; margin-top: 10px; font-size: 14px; color: #3d4d49; }
+    input, select, textarea { width: 100%; padding: 12px; margin: 6px 0; border: 1px solid #c5d0cc; border-radius: 8px; font-size: 16px; font-family: inherit; background: #fff; }
+    textarea { min-height: 80px; resize: vertical; }
+    button.principal { width: 100%; padding: 12px; margin-top: 8px; background: #2f7d6d; color: #fff; border: 0; border-radius: 8px; font-size: 16px; }
+    button.link { background: none; border: 0; color: #2f7d6d; text-decoration: underline; font-size: 15px; margin-top: 10px; }
+    .erro { color: #b3261e; margin: 8px 0 0; }
+    .ok { color: #2f7d6d; margin: 8px 0 0; }
+    details { margin: 4px 0; }
+    summary { cursor: pointer; padding: 10px 0; font-size: 17px; }
+    details details { margin-left: 16px; }
+    details details summary { font-size: 15px; padding: 6px 0; }
+    .detalhe { margin: 0 0 8px 16px; font-size: 14px; color: #3d4d49; line-height: 1.5; }
+    .raca { color: #6b7a76; font-size: 14px; margin: 0 0 4px; }
+
+    /* Abas */
+    #abas { display: flex; gap: 6px; margin-bottom: 12px; }
+    #abas button { flex: 1; padding: 10px 4px; border: 1px solid #2f7d6d; background: #fff; color: #2f7d6d; border-radius: 8px; font-size: 14px; }
+    #abas button.ativa { background: #2f7d6d; color: #fff; }
+
+    /* Calendário */
+    .cal-topo { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+    .cal-topo button { background: #eef3f1; border: 0; border-radius: 8px; padding: 8px 14px; font-size: 18px; color: #2f7d6d; }
+    .cal-topo strong { font-size: 17px; }
+    #cal-grade { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+    .cal-sem { text-align: center; font-size: 12px; color: #6b7a76; padding: 4px 0; }
+    .cal-dia { position: relative; aspect-ratio: 1; border: 1px solid #dfe7e4; background: #fff; border-radius: 8px; font-size: 15px; color: #1d2b28; padding: 0; }
+    .cal-dia.hoje { border-color: #2f7d6d; font-weight: bold; }
+    .cal-dia.sel { background: #2f7d6d; color: #fff; }
+    .cal-dia.tem::after { content: ""; position: absolute; bottom: 5px; left: 50%; width: 6px; height: 6px; margin-left: -3px; border-radius: 50%; background: #e0892b; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Tosa</h1>
+    <button id="btn-sair" hidden>Sair</button>
+  </header>
+
+  <main>
+    <!-- Tela de login e criação de conta -->
+    <section id="tela-login" hidden>
+      <div class="cartao">
+        <h2 id="titulo-login">Entrar</h2>
+        <form id="form-login">
+          <input id="usuario" placeholder="Usuário" autocomplete="username" autocapitalize="none" required>
+          <input id="senha" type="password" placeholder="Senha" autocomplete="current-password" required>
+          <button id="btn-login" class="principal" type="submit">Entrar</button>
+        </form>
+        <p id="erro-login" class="erro"></p>
+        <button id="alternar" class="link" type="button">Criar uma conta</button>
+      </div>
+    </section>
+
+    <!-- Tela principal, com abas -->
+    <section id="tela-lista" hidden>
+      <nav id="abas">
+        <button type="button" data-aba="novo" class="ativa">Nova tosa</button>
+        <button type="button" data-aba="pets">Pets</button>
+        <button type="button" data-aba="calendario">Calendário</button>
+      </nav>
+
+      <!-- Aba: nova tosa ou banho -->
+      <div id="aba-novo">
+        <div class="cartao">
+          <h2>Nova tosa ou banho</h2>
+          <form id="form-atendimento">
+            <label for="at-pet">Pet</label>
+            <select id="at-pet"></select>
+
+            <div id="campos-novo-pet" hidden>
+              <input id="novo-nome" placeholder="Nome do pet novo">
+              <input id="novo-raca" placeholder="Raça">
+            </div>
+
+            <label for="at-data">Data</label>
+            <input id="at-data" type="date" required>
+
+            <label for="at-cobranca">Cobrança</label>
+            <select id="at-cobranca">
+              <option value="avulso">Avulso</option>
+              <option value="plano">Plano</option>
+            </select>
+
+            <label for="at-servico">Serviço</label>
+            <select id="at-servico">
+              <option value="banho_e_tosa">Banho e tosa</option>
+              <option value="so_banho">Banho</option>
+            </select>
+
+            <div id="campos-tosa">
+              <label for="at-tipo">Tipo da tosa</label>
+              <select id="at-tipo">
+                <option value="">Escolha...</option>
+                <option value="maquina">Máquina</option>
+                <option value="tesoura">Tesoura</option>
+              </select>
+              <input id="at-adaptador" placeholder="Adaptador usado">
+              <input id="at-lamina" placeholder="Lâmina">
+            </div>
+
+            <label for="at-obs">Observações</label>
+            <textarea id="at-obs" placeholder="O que foi feito na tosa..."></textarea>
+
+            <button class="principal" type="submit">Salvar</button>
+          </form>
+          <p id="erro-at" class="erro"></p>
+          <p id="ok-at" class="ok"></p>
+        </div>
+      </div>
+
+      <!-- Aba: pets em árvore -->
+      <div id="aba-pets" hidden>
+        <div class="cartao">
+          <h2>Meus pets</h2>
+          <div id="lista-pets"></div>
+        </div>
+      </div>
+
+      <!-- Aba: calendário -->
+      <div id="aba-calendario" hidden>
+        <div class="cartao">
+          <div class="cal-topo">
+            <button id="cal-ant" type="button" aria-label="Mês anterior">&lt;</button>
+            <strong id="cal-titulo"></strong>
+            <button id="cal-prox" type="button" aria-label="Próximo mês">&gt;</button>
+          </div>
+          <div id="cal-grade"></div>
+        </div>
+
+        <div class="cartao">
+          <h2 id="dia-titulo"></h2>
+          <div id="dia-lista"></div>
+          <button id="btn-add-dia" class="principal" type="button">Adicionar nesse dia</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  {% verbatim %}
+  <script>
+    const API = "/api";
+    let token = localStorage.getItem("token");
+    let modoRegistro = false;
+    let petsCache = [];
+
+    const $ = (id) => document.getElementById(id);
+
+    const ROTULOS = {
+      plano: "Plano",
+      avulso: "Avulso",
+      so_banho: "Banho",
+      banho_e_tosa: "Banho e tosa",
+      maquina: "Máquina",
+      tesoura: "Tesoura",
+    };
+
+    const MESES = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho",
+                   "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
+    const DIAS = ["Domingo", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado"];
+
+    function mostrar(tela) {
+      $("tela-login").hidden = tela !== "login";
+      $("tela-lista").hidden = tela !== "lista";
+      $("btn-sair").hidden = tela !== "lista";
+    }
+
+    function mostrarAba(nome) {
+      for (const aba of ["novo", "pets", "calendario"]) {
+        $("aba-" + aba).hidden = aba !== nome;
+      }
+      for (const b of document.querySelectorAll("#abas button")) {
+        b.classList.toggle("ativa", b.dataset.aba === nome);
+      }
+      if (nome === "calendario") desenharCalendario();
+    }
+
+    function textoErro(erro) {
+      const d = erro && erro.dados;
+      if (!d) return "Sem conexão com o servidor.";
+      if (d.detail) return d.detail;
+      return Object.values(d).flat().join(" ");
+    }
+
+    // Faz o pedido para a API, mandando o token quando existir
+    async function chamar(caminho, metodo = "GET", corpo = null) {
+      const headers = { "Content-Type": "application/json" };
+      if (token) headers["Authorization"] = "Token " + token;
+      let resp;
+      try {
+        resp = await fetch(API + caminho, {
+          method: metodo,
+          headers: headers,
+          body: corpo ? JSON.stringify(corpo) : null,
+          credentials: "omit",
+        });
+      } catch (e) {
+        throw { dados: null };
+      }
+      const dados = await resp.json().catch(() => ({}));
+      if (!resp.ok) throw { status: resp.status, dados: dados };
+      return dados;
+    }
+
+    function sair() {
+      token = null;
+      localStorage.removeItem("token");
+      mostrar("login");
+    }
+
+    async function entrar(usuario, senha) {
+      const r = await chamar("/login/", "POST", { username: usuario, password: senha });
+      token = r.token;
+      localStorage.setItem("token", token);
+      await abrirLista();
+    }
+
+    function pad(n) {
+      return String(n).padStart(2, "0");
+    }
+
+    function dataBR(iso) {
+      const [a, m, d] = iso.split("-");
+      return d + "/" + m + "/" + a;
+    }
+
+    function dataHoje() {
+      // Data de hoje no horário do aparelho, no formato AAAA-MM-DD
+      return new Date().toLocaleDateString("sv-SE");
+    }
+
+    function el(tag, texto, classe) {
+      const e = document.createElement(tag);
+      if (texto) e.textContent = texto;
+      if (classe) e.className = classe;
+      return e;
+    }
+
+    // As linhas que descrevem o que foi feito num atendimento
+    function linhasDe(at) {
+      const linhas = [ROTULOS[at.cobranca] + " · " + ROTULOS[at.servico]];
+      if (at.tipo_tosa) linhas.push("Tosa: " + ROTULOS[at.tipo_tosa]);
+      if (at.adaptador) linhas.push("Adaptador: " + at.adaptador);
+      if (at.lamina) linhas.push("Lâmina: " + at.lamina);
+      if (at.observacoes) linhas.push("Obs.: " + at.observacoes);
+      return linhas;
+    }
+
+    // Desenha a árvore: pet -> datas -> o que foi feito
+    function desenharLista(pets) {
+      const lista = $("lista-pets");
+      lista.replaceChildren();
+      if (pets.length === 0) {
+        lista.appendChild(el("p", "Nenhum pet ainda."));
+        return;
+      }
+      for (const pet of pets) {
+        const detPet = el("details");
+        detPet.appendChild(el("summary", pet.nome + " (" + pet.total_atendimentos + ")"));
+        if (pet.raca) detPet.appendChild(el("p", pet.raca, "raca"));
+        for (const at of pet.atendimentos) {
+          const detData = el("details");
+          detData.appendChild(el("summary", dataBR(at.data)));
+          const caixa = el("div", null, "detalhe");
+          for (const linha of linhasDe(at)) caixa.appendChild(el("div", linha));
+          detData.appendChild(caixa);
+          detPet.appendChild(detData);
+        }
+        lista.appendChild(detPet);
+      }
+    }
+
+    // ----- Calendário -----
+    const hojeIso = dataHoje();
+    let calAno = Number(hojeIso.split("-")[0]);
+    let calMes = Number(hojeIso.split("-")[1]) - 1;
+    let diaSel = hojeIso;
+
+    function atendimentosPorData() {
+      const mapa = {};
+      for (const pet of petsCache) {
+        for (const at of pet.atendimentos) {
+          if (!mapa[at.data]) mapa[at.data] = [];
+          mapa[at.data].push({ pet: pet, at: at });
+        }
+      }
+      return mapa;
+    }
+
+    function desenharCalendario() {
+      const mapa = atendimentosPorData();
+      $("cal-titulo").textContent = MESES[calMes] + " " + calAno;
+
+      const grade = $("cal-grade");
+      grade.replaceChildren();
+      for (const letra of ["D", "S", "T", "Q", "Q", "S", "S"]) {
+        grade.appendChild(el("div", letra, "cal-sem"));
+      }
+
+      const primeiro = new Date(calAno, calMes, 1).getDay();
+      const total = new Date(calAno, calMes + 1, 0).getDate();
+      for (let i = 0; i < primeiro; i++) grade.appendChild(el("div"));
+
+      for (let dia = 1; dia <= total; dia++) {
+        const iso = calAno + "-" + pad(calMes + 1) + "-" + pad(dia);
+        const b = el("button", String(dia), "cal-dia");
+        b.type = "button";
+        if (mapa[iso]) b.classList.add("tem");
+        if (iso === dataHoje()) b.classList.add("hoje");
+        if (iso === diaSel) b.classList.add("sel");
+        b.addEventListener("click", () => {
+          diaSel = iso;
+          desenharCalendario();
+        });
+        grade.appendChild(b);
+      }
+
+      desenharDia(mapa[diaSel] || []);
+    }
+
+    function desenharDia(itens) {
+      const [a, m, d] = diaSel.split("-");
+      const diaSemana = DIAS[new Date(Number(a), Number(m) - 1, Number(d)).getDay()];
+      $("dia-titulo").textContent = diaSemana + ", " + d + "/" + m + "/" + a;
+
+      const caixa = $("dia-lista");
+      caixa.replaceChildren();
+      if (itens.length === 0) {
+        caixa.appendChild(el("p", "Nada lançado neste dia."));
+        return;
+      }
+      for (const item of itens) {
+        const det = el("details");
+        det.appendChild(el("summary", item.pet.nome + " · " + ROTULOS[item.at.servico]));
+        const c = el("div", null, "detalhe");
+        for (const linha of linhasDe(item.at)) c.appendChild(el("div", linha));
+        det.appendChild(c);
+        caixa.appendChild(det);
+      }
+    }
+
+    function mudarMes(delta) {
+      calMes += delta;
+      if (calMes < 0) { calMes = 11; calAno--; }
+      if (calMes > 11) { calMes = 0; calAno++; }
+      diaSel = calAno + "-" + pad(calMes + 1) + "-01";
+      desenharCalendario();
+    }
+
+    // ----- Formulário -----
+    // Monta o menu de pets do formulário, com a opção de pet novo no final
+    function preencherSelect(escolhido) {
+      const sel = $("at-pet");
+      const atual = escolhido !== undefined ? String(escolhido) : sel.value;
+      sel.replaceChildren();
+      for (const pet of petsCache) {
+        const op = el("option", pet.nome);
+        op.value = String(pet.id);
+        sel.appendChild(op);
+      }
+      const novo = el("option", "+ Novo pet");
+      novo.value = "novo";
+      sel.appendChild(novo);
+
+      const existe = Array.from(sel.options).some((o) => o.value === atual);
+      sel.value = existe ? atual : (petsCache.length > 0 ? String(petsCache[0].id) : "novo");
+      atualizarCamposPet();
+    }
+
+    function atualizarCamposPet() {
+      $("campos-novo-pet").hidden = $("at-pet").value !== "novo";
+    }
+
+    function atualizarCamposTosa() {
+      $("campos-tosa").hidden = $("at-servico").value === "so_banho";
+    }
+
+    async function abrirLista() {
+      try {
+        petsCache = await chamar("/pets/");
+        desenharLista(petsCache);
+        preencherSelect();
+        desenharCalendario();
+        mostrar("lista");
+        mostrarAba("novo");
+      } catch (e) {
+        if (e.status === 401) {
+          sair();
+        } else {
+          alert(textoErro(e));
+        }
+      }
+    }
+
+    // Login ou criação de conta
+    $("form-login").addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      $("erro-login").textContent = "";
+      const usuario = $("usuario").value.trim();
+      const senha = $("senha").value;
+      try {
+        if (modoRegistro) {
+          await chamar("/registro/", "POST", { username: usuario, password: senha });
+        }
+        await entrar(usuario, senha);
+      } catch (e) {
+        $("erro-login").textContent = textoErro(e);
+      }
+    });
+
+    $("alternar").addEventListener("click", () => {
+      modoRegistro = !modoRegistro;
+      $("titulo-login").textContent = modoRegistro ? "Criar conta" : "Entrar";
+      $("btn-login").textContent = modoRegistro ? "Criar conta" : "Entrar";
+      $("alternar").textContent = modoRegistro ? "Já tenho conta" : "Criar uma conta";
+      $("erro-login").textContent = "";
+    });
+
+    // Nova tosa ou banho
+    $("form-atendimento").addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      $("erro-at").textContent = "";
+      $("ok-at").textContent = "";
+      try {
+        let petId = $("at-pet").value;
+
+        if (petId === "novo") {
+          const nome = $("novo-nome").value.trim();
+          if (!nome) {
+            $("erro-at").textContent = "Digite o nome do pet.";
+            return;
+          }
+          const criado = await chamar("/pets/", "POST", {
+            nome: nome,
+            raca: $("novo-raca").value.trim(),
+          });
+          petId = criado.id;
+          // Já deixa o pet novo selecionado, caso o salvamento abaixo falhe
+          petsCache = await chamar("/pets/");
+          preencherSelect(petId);
+          $("novo-nome").value = "";
+          $("novo-raca").value = "";
+        }
+
+        await chamar("/atendimentos/", "POST", {
+          pet: Number(petId),
+          data: $("at-data").value,
+          cobranca: $("at-cobranca").value,
+          servico: $("at-servico").value,
+          tipo_tosa: $("at-tipo").value,
+          adaptador: $("at-adaptador").value.trim(),
+          lamina: $("at-lamina").value.trim(),
+          observacoes: $("at-obs").value.trim(),
+        });
+
+        $("at-tipo").value = "";
+        $("at-adaptador").value = "";
+        $("at-lamina").value = "";
+        $("at-obs").value = "";
+        $("ok-at").textContent = "Salvo!";
+        petsCache = await chamar("/pets/");
+        desenharLista(petsCache);
+        preencherSelect(petId);
+        desenharCalendario();
+      } catch (e) {
+        $("erro-at").textContent = textoErro(e);
+      }
+    });
+
+    for (const b of document.querySelectorAll("#abas button")) {
+      b.addEventListener("click", () => mostrarAba(b.dataset.aba));
+    }
+
+    $("cal-ant").addEventListener("click", () => mudarMes(-1));
+    $("cal-prox").addEventListener("click", () => mudarMes(1));
+
+    // Do calendário para o formulário, já com a data do dia escolhido
+    $("btn-add-dia").addEventListener("click", () => {
+      $("at-data").value = diaSel;
+      $("ok-at").textContent = "";
+      $("erro-at").textContent = "";
+      mostrarAba("novo");
+      window.scrollTo(0, 0);
+    });
+
+    $("at-pet").addEventListener("change", atualizarCamposPet);
+    $("at-servico").addEventListener("change", atualizarCamposTosa);
+    $("btn-sair").addEventListener("click", sair);
+
+    $("at-data").value = dataHoje();
+    atualizarCamposTosa();
+
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("/sw.js");
+    }
+
+    // Ao abrir: se já tem token, vai direto pra lista
+    if (token) {
+      abrirLista();
+    } else {
+      mostrar("login");
+    }
+  </script>
+  {% endverbatim %}
+</body>
+</html>
