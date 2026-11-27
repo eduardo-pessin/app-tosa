@@ -28,6 +28,7 @@
     details details summary { font-size: 15px; padding: 6px 0; }
     .detalhe { margin: 0 0 8px 16px; font-size: 14px; color: #3d4d49; line-height: 1.5; }
     .raca { color: #6b7a76; font-size: 14px; margin: 0 0 4px; }
+    .contagem { color: #6b7a76; font-size: 13px; margin: 2px 0 8px; }
 
     /* Botões de editar e excluir */
     .acoes { display: flex; gap: 8px; margin: 6px 0 10px 16px; }
@@ -85,13 +86,18 @@
         <div class="cartao">
           <h2 id="titulo-form">Nova tosa ou banho</h2>
           <form id="form-atendimento">
+            <label for="at-busca">Buscar pet</label>
+            <input id="at-busca" type="search" placeholder="Nome ou código" autocomplete="off">
+
             <label for="at-pet">Pet</label>
             <select id="at-pet"></select>
 
             <div id="campos-novo-pet" hidden>
-              <input id="novo-nome" placeholder="Nome do pet novo">
-              <input id="novo-raca" placeholder="Raça">
+              <input id="novo-nome" placeholder="Nome do pet novo (com o código, se tiver)" autocapitalize="sentences">
             </div>
+
+            <label for="at-raca">Raça</label>
+            <input id="at-raca" placeholder="Raça do pet" autocapitalize="sentences">
 
             <label for="at-data">Data</label>
             <input id="at-data" type="date" required>
@@ -115,12 +121,12 @@
                 <option value="maquina">Máquina</option>
                 <option value="tesoura">Tesoura</option>
               </select>
-              <input id="at-adaptador" placeholder="Adaptador usado">
-              <input id="at-lamina" placeholder="Lâmina">
+              <input id="at-adaptador" placeholder="Adaptador usado" autocapitalize="sentences">
+              <input id="at-lamina" placeholder="Lâmina" autocapitalize="sentences">
             </div>
 
             <label for="at-obs">Observações</label>
-            <textarea id="at-obs" placeholder="O que foi feito na tosa..."></textarea>
+            <textarea id="at-obs" placeholder="O que foi feito na tosa..." autocapitalize="sentences"></textarea>
 
             <button id="btn-salvar" class="principal" type="submit">Salvar</button>
             <button id="btn-cancelar" class="link" type="button" hidden>Cancelar edição</button>
@@ -134,6 +140,8 @@
       <div id="aba-pets" hidden>
         <div class="cartao">
           <h2>Meus pets</h2>
+          <input id="busca-pets" type="search" placeholder="Pesquisar por nome ou código" autocomplete="off">
+          <p id="contagem-pets" class="contagem"></p>
           <div id="lista-pets"></div>
         </div>
       </div>
@@ -279,6 +287,51 @@
       return linhas;
     }
 
+    // Primeira letra maiúscula, sem mexer no resto ("shih tzu" vira "Shih tzu")
+    function capitalizar(texto) {
+      const limpo = texto.trim();
+      return limpo.charAt(0).toLocaleUpperCase("pt-BR") + limpo.slice(1);
+    }
+
+    // ----- Pesquisa -----
+    // Tira acentos e maiúsculas, para "Édmundo" e "edmundo" serem iguais
+    function normalizar(texto) {
+      return texto.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+    }
+
+    // As palavras do pet: nome (com o código) e raça
+    function palavrasDe(pet) {
+      return normalizar(pet.nome + " " + (pet.raca || "")).split(/\s+/).filter(Boolean);
+    }
+
+    // 3 = palavra igual, 2 = começa com o digitado, 1 = contém, 0 = não bate
+    // Com vários termos ("edmundo 234"), todos precisam bater; vale o pior
+    function pontuar(pet, termos) {
+      const palavras = palavrasDe(pet);
+      const texto = palavras.join(" ");
+      let pior = 3;
+      for (const t of termos) {
+        let nivel = 0;
+        if (palavras.includes(t)) nivel = 3;
+        else if (palavras.some((p) => p.startsWith(t))) nivel = 2;
+        else if (texto.includes(t)) nivel = 1;
+        if (nivel === 0) return 0;
+        pior = Math.min(pior, nivel);
+      }
+      return pior;
+    }
+
+    // Os pets que combinam com o texto digitado, os mais certeiros primeiro
+    function filtrarPets(textoBruto) {
+      const termos = normalizar(textoBruto).split(/\s+/).filter(Boolean);
+      if (termos.length === 0) return petsCache;
+      return petsCache
+        .map((pet) => ({ pet: pet, pontos: pontuar(pet, termos) }))
+        .filter((x) => x.pontos > 0)
+        .sort((a, b) => b.pontos - a.pontos)
+        .map((x) => x.pet);
+    }
+
     // Recarrega tudo a partir do servidor
     async function recarregar() {
       petsCache = await chamar("/pets/");
@@ -305,11 +358,16 @@
     }
 
     // Desenha a árvore: pet -> datas -> o que foi feito
-    function desenharLista(pets) {
+    function desenharLista() {
       const lista = $("lista-pets");
       lista.replaceChildren();
+      const termo = $("busca-pets").value.trim();
+      const pets = filtrarPets(termo);
+      $("contagem-pets").textContent = termo
+        ? pets.length + " de " + petsCache.length + " pets"
+        : petsCache.length + " pets";
       if (pets.length === 0) {
-        lista.appendChild(el("p", "Nenhum pet ainda."));
+        lista.appendChild(el("p", termo ? "Nenhum pet encontrado." : "Nenhum pet ainda."));
         return;
       }
       for (const pet of pets) {
@@ -342,6 +400,7 @@
       $("titulo-form").textContent = "Editar tosa ou banho";
       $("btn-salvar").textContent = "Salvar alterações";
       $("btn-cancelar").hidden = false;
+      $("at-busca").value = "";
       preencherSelect(at.pet);
       $("at-data").value = at.data;
       $("at-cobranca").value = at.cobranca;
@@ -392,7 +451,7 @@
       const raca = prompt("Raça:", pet.raca);
       if (raca === null) return;
       try {
-        await chamar("/pets/" + pet.id + "/", "PATCH", { nome: nome.trim(), raca: raca.trim() });
+        await chamar("/pets/" + pet.id + "/", "PATCH", { nome: capitalizar(nome), raca: capitalizar(raca) });
         await recarregar();
       } catch (e) {
         alert(textoErro(e));
@@ -496,8 +555,9 @@
     function preencherSelect(escolhido) {
       const sel = $("at-pet");
       const atual = escolhido !== undefined ? String(escolhido) : sel.value;
+      const lista = filtrarPets($("at-busca").value.trim());
       sel.replaceChildren();
-      for (const pet of petsCache) {
+      for (const pet of lista) {
         const op = el("option", pet.nome);
         op.value = String(pet.id);
         sel.appendChild(op);
@@ -507,12 +567,16 @@
       sel.appendChild(novo);
 
       const existe = Array.from(sel.options).some((o) => o.value === atual);
-      sel.value = existe ? atual : (petsCache.length > 0 ? String(petsCache[0].id) : "novo");
+      sel.value = existe ? atual : (lista.length > 0 ? String(lista[0].id) : "novo");
       atualizarCamposPet();
     }
 
+    // Mostra os campos do pet novo e preenche a raça do pet escolhido
     function atualizarCamposPet() {
-      $("campos-novo-pet").hidden = $("at-pet").value !== "novo";
+      const valor = $("at-pet").value;
+      $("campos-novo-pet").hidden = valor !== "novo";
+      const pet = petsCache.find((p) => String(p.id) === valor);
+      $("at-raca").value = pet ? (pet.raca || "") : "";
     }
 
     function atualizarCamposTosa() {
@@ -566,21 +630,28 @@
         let petId = $("at-pet").value;
 
         if (petId === "novo") {
-          const nome = $("novo-nome").value.trim();
+          const nome = capitalizar($("novo-nome").value);
           if (!nome) {
             $("erro-at").textContent = "Digite o nome do pet.";
             return;
           }
           const criado = await chamar("/pets/", "POST", {
             nome: nome,
-            raca: $("novo-raca").value.trim(),
+            raca: capitalizar($("at-raca").value),
           });
           petId = criado.id;
           // Já deixa o pet novo selecionado, caso o salvamento abaixo falhe
           petsCache = await chamar("/pets/");
+          $("at-busca").value = "";
           preencherSelect(petId);
           $("novo-nome").value = "";
-          $("novo-raca").value = "";
+        } else {
+          // Pet que já existe: se a raça foi preenchida ou mudou, atualiza
+          const pet = petsCache.find((p) => String(p.id) === petId);
+          const raca = capitalizar($("at-raca").value);
+          if (pet && raca !== (pet.raca || "")) {
+            await chamar("/pets/" + pet.id + "/", "PATCH", { raca: raca });
+          }
         }
 
         const corpo = {
@@ -589,9 +660,9 @@
           cobranca: $("at-cobranca").value,
           servico: $("at-servico").value,
           tipo_tosa: $("at-tipo").value,
-          adaptador: $("at-adaptador").value.trim(),
-          lamina: $("at-lamina").value.trim(),
-          observacoes: $("at-obs").value.trim(),
+          adaptador: capitalizar($("at-adaptador").value),
+          lamina: capitalizar($("at-lamina").value),
+          observacoes: capitalizar($("at-obs").value),
         };
 
         const estavaEditando = editandoId !== null;
@@ -602,6 +673,7 @@
         }
 
         limparEdicao(estavaEditando);
+        $("at-busca").value = "";
         await recarregar();
         preencherSelect(petId);
 
@@ -636,6 +708,27 @@
       $("erro-at").textContent = "";
       mostrarAba("novo");
       window.scrollTo(0, 0);
+    });
+
+    // Primeira letra maiúscula ao sair de cada campo de texto
+    for (const id of ["novo-nome", "at-raca", "at-adaptador", "at-lamina", "at-obs"]) {
+      $(id).addEventListener("blur", () => {
+        $(id).value = capitalizar($(id).value);
+      });
+    }
+
+    // Pesquisa na aba Pets
+    $("busca-pets").addEventListener("input", () => desenharLista());
+
+    // Pesquisa dentro do formulário: seleciona o pet que mais combina
+    $("at-busca").addEventListener("input", () => {
+      const termo = $("at-busca").value.trim();
+      if (!termo) {
+        preencherSelect();
+        return;
+      }
+      const lista = filtrarPets(termo);
+      preencherSelect(lista.length > 0 ? lista[0].id : "novo");
     });
 
     $("at-pet").addEventListener("change", atualizarCamposPet);
