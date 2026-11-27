@@ -4,13 +4,18 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#2f7d6d">
-  <title>Tosa</title>
+  <title>Cadastro de Tosas</title>
   <link rel="manifest" href="/manifest.json">
   <style>
     * { box-sizing: border-box; }
     body { font-family: sans-serif; margin: 0; background: #f4f7f6; color: #1d2b28; }
     header { background: #2f7d6d; color: #fff; padding: 14px 16px; display: flex; justify-content: space-between; align-items: center; }
-    header h1 { margin: 0; font-size: 20px; }
+    header h1 { margin: 0; font-size: 18px; }
+    .marca { display: flex; align-items: center; gap: 10px; }
+    .logo { width: 42px; height: 42px; flex: none; }
+    .subtitulo { font-size: 12px; opacity: .85; margin-top: 2px; }
+    .logo-grande { display: block; width: 150px; height: 150px; margin: 4px auto 12px; }
+    .resumo { text-align: center; font-size: 14px; color: #3d4d49; background: #e6efec; border-radius: 8px; padding: 8px; margin: 0 0 12px; }
     header button { background: transparent; color: #fff; border: 1px solid #fff; border-radius: 6px; padding: 6px 10px; }
     main { padding: 16px; max-width: 480px; margin: 0 auto; }
     .cartao { background: #fff; border-radius: 10px; padding: 14px; margin-bottom: 12px; box-shadow: 0 1px 3px rgba(0,0,0,.1); }
@@ -54,13 +59,20 @@
 </head>
 <body>
   <header>
-    <h1>Tosa</h1>
+    <div class="marca">
+      <img class="logo" src="/static/tosa/logo-branca.png" alt="">
+      <div>
+        <h1>Cadastro de Tosas</h1>
+        <div id="usuario-logado" class="subtitulo" hidden></div>
+      </div>
+    </div>
     <button id="btn-sair" hidden>Sair</button>
   </header>
 
   <main>
     <!-- Tela de login e criação de conta -->
     <section id="tela-login" hidden>
+      <img class="logo-grande" src="/static/tosa/logo-marrom.png" alt="">
       <div class="cartao">
         <h2 id="titulo-login">Entrar</h2>
         <form id="form-login">
@@ -75,6 +87,7 @@
 
     <!-- Tela principal, com abas -->
     <section id="tela-lista" hidden>
+      <p id="resumo" class="resumo"></p>
       <nav id="abas">
         <button type="button" data-aba="novo" class="ativa">Nova tosa</button>
         <button type="button" data-aba="pets">Pets</button>
@@ -239,7 +252,40 @@
     function sair() {
       token = null;
       localStorage.removeItem("token");
+      $("usuario-logado").textContent = "";
+      $("usuario-logado").hidden = true;
       mostrar("login");
+    }
+
+    // Mostra no cabeçalho quem está usando o app
+    async function carregarUsuario() {
+      try {
+        const eu = await chamar("/eu/");
+        $("usuario-logado").textContent = "Usuário: " + eu.username;
+        $("usuario-logado").hidden = false;
+      } catch (e) {
+        // Se não conseguir o nome, o app funciona do mesmo jeito
+      }
+    }
+
+    function plural(n, singular, pluralTexto) {
+      return n + " " + (n === 1 ? singular : pluralTexto);
+    }
+
+    // Resumo: quantos pets, tosas e banhos estão cadastrados
+    function desenharResumo() {
+      let tosas = 0;
+      let banhos = 0;
+      for (const pet of petsCache) {
+        for (const at of pet.atendimentos) {
+          if (at.servico === "banho_e_tosa") tosas++;
+          else banhos++;
+        }
+      }
+      $("resumo").textContent =
+        plural(petsCache.length, "pet", "pets") + " · " +
+        plural(tosas, "tosa", "tosas") + " · " +
+        plural(banhos, "banho", "banhos");
     }
 
     async function entrar(usuario, senha) {
@@ -338,6 +384,7 @@
       desenharLista(petsCache);
       preencherSelect();
       desenharCalendario();
+      desenharResumo();
     }
 
     // Guarda quais itens estão abertos, para a árvore não fechar sozinha
@@ -588,6 +635,7 @@
         await recarregar();
         mostrar("lista");
         mostrarAba("novo");
+        carregarUsuario();
       } catch (e) {
         if (e.status === 401) {
           sair();
