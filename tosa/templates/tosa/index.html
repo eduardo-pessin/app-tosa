@@ -272,20 +272,9 @@
       return n + " " + (n === 1 ? singular : pluralTexto);
     }
 
-    // Resumo: quantos pets, tosas e banhos estão cadastrados
+    // Resumo: quantos pets estão cadastrados (cada pet conta uma vez só)
     function desenharResumo() {
-      let tosas = 0;
-      let banhos = 0;
-      for (const pet of petsCache) {
-        for (const at of pet.atendimentos) {
-          if (at.servico === "banho_e_tosa") tosas++;
-          else banhos++;
-        }
-      }
-      $("resumo").textContent =
-        plural(petsCache.length, "pet", "pets") + " · " +
-        plural(tosas, "tosa", "tosas") + " · " +
-        plural(banhos, "banho", "banhos");
+      $("resumo").textContent = plural(petsCache.length, "pet", "pets");
     }
 
     async function entrar(usuario, senha) {
